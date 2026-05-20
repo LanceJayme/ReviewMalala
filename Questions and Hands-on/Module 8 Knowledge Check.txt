@@ -1,0 +1,73 @@
+Part 1: System Startup & User Monitoring
+Q1: In which of the following scenarios is a manual consistency check using transaction SICK required? (Choose two)
+•	Correct Answers: * A. When logging on to the system for the first time after an upgrade or migration.
+o	B. When checking if the character set in the SAP kernel matches the character set specified in the database.
+•	Explanation: Transaction SICK (SAP Initial Consistency Check) is triggered manually by an administrator immediately following critical system changes like upgrades or migrations. Its fundamental programmatic check verifies that essential environment factors align—specifically ensuring that the kernel release numbers and the character sets exactly match the underlying database system.
+Q2: Which statement accurately describes how transaction SICK operates during system startup?
+•	Correct Answer: B. It runs automatically, and if a severe error is found, it prevents users from logging on.
+•	Explanation: Once the system is live, SICK is executed automatically by the system architecture every time an application server or the primary instance is started. If it discovers a critical inconsistency that could threaten data integrity, it acts as a system guardrail and blocks user logon.
+Q3: A Basis Administrator wants to see an overview of all active application servers and their current status. Which transaction code should they use?
+•	Correct Answer: C. SM51
+•	Explanation: SM51 is the System Monitor. It provides a centralized layout of all active application servers belonging to the SAP system, displaying their instance names, server types, and current operational states.
+Q4: Which transaction code provides a snapshot of all active users, their terminal IDs, and the specific transactions they are running?
+•	Correct Answer: D. SM04
+•	Explanation: SM04 is the User Overview for the local instance. It lets administrators see exactly who is currently logged on to that specific server, what terminal/PC they are connecting from, how many sessions they have open, and the exact transaction codes they are actively executing.
+Part 2: Logs, Locks, and OS Metrics
+Q5: When a background job terminates abnormally, which transaction provides detailed analysis and lets you view the job's log?
+•	Correct Answer: A. SM37
+•	Explanation: SM37 is the Job Selection tool used to manage and monitor background jobs. If a batch job crashes or finishes with a Cancelled status, SM37 provides direct access to the job log to pinpoint the exact step where the failure occurred.
+Q6: A user reports that their transaction is frozen. The administrator suspects a database lock contention. Which transaction code should be used to inspect and manage these locks?
+•	Correct Answer: B. SM12
+•	Explanation: SM12 manages the SAP Enqueue Lock Table. When multiple users attempt to update the same database record simultaneously, SAP issues locks to prevent data collisions. SM12 allows administrators to see which user holds an exclusive lock and causing a bottleneck.
+Q7: Which of the following best describes the primary purpose of Transaction Code ST22?
+•	Correct Answer: C. To analyze ABAP runtime errors (dumps) and identify the specific line of code that failed.
+•	Explanation: When an ABAP program hits an unhandled exception, it terminates instantly and generates a runtime dump. ST22 is the ABAP Dump Analysis tool where these crash logs are kept, showing the exact source code line that triggered the error, the system environment variables, and tips on how to fix it.
+Q8: Which of the following metrics can be monitored using Transaction Code ST06 (Operating System Monitor)? (Choose three)
+•	Correct Answers: * A. CPU Utilization
+o	C. Physical Memory and Swap Space Usage
+o	D. Disk I/O performance
+•	Explanation: ST06 is focused purely on the Operating System level hosts. It monitors host hardware resource allocations such as how hard the CPUs are working, whether physical RAM is exhausted (causing excessive swapping), and how fast disks are reading/writing data.
+Part 3: Database & Workload Performance
+Q9: Which transaction code is used to view a detailed analysis of the SAP database performance, data buffers, and space allocation?
+•	Correct Answer: B. ST04
+•	Explanation: ST04 is the Database Performance Monitor. It deep-dives into database health, tracking cache/buffer hit ratios, tablespace allocations, growth trends, and overall structural performance of the underlying DB engine.
+Q10: A user reports that system response times are slow. As a Basis Administrator, which transaction code would you use to analyze the distribution of workload across different task types (e.g., Dialog, Batch) and identify response time bottlenecks?
+•	Correct Answer: D. ST03N
+•	Explanation: ST03N is the Workload Monitor. It serves as the primary tool for performance analysis, breaking down average response times into specific components (like CPU time, wait time, or DB time) grouped by task type (Dialog, Batch, RFC) or user ID over selected time intervals.
+Q11: Which transaction code provides an overview of the SAP repository buffers and allows you to monitor the hit ratios of the program and table buffers?
+•	Correct Answer: A. ST02
+•	Explanation: ST02 is the Setups/Tune Summary monitor. It tracks the health of SAP internal shared memory buffers (like program buffers, screen buffers, and table buffers). High hit ratios mean data is being fetched instantly from memory instead of reading slowly from the database.
+Q12: If you want to identify expensive SQL statements that are consuming significant database resources, which transaction or tool should you utilize?
+•	Correct Answer: C. ST04 / ST05
+•	Explanation: ST04 offers database performance analysis and exposes historical expensive SQL statements. ST05 is the Performance Trace, which allows real-time tracing of database activities ($SQL$ traces) to show exactly how a specific program interacts with the database layer.
+Part 4: Cumulative System Checks
+Q13: Which transaction code provides an overview of all active background jobs, including their current status (Scheduled, Released, Ready, Active, Finished, Cancelled)?
+•	Correct Answer: C. SM37
+•	Explanation: As a primary background management tool, SM37 maps out a comprehensive view of the background job processing subsystem, tracking jobs through all six phases of their lifecycle.
+Q14: What is the main purpose of Transaction Code SM12 in an SAP system?
+•	Correct Answer: B. To display and manage table and row locks generated by SAP applications to prevent data inconsistency.
+•	Explanation: Rather than letting the database engine lock entire tables natively, the SAP application layers manage logical locks via the Enqueue process. SM12 provides administration capabilities over this lock engine to resolve data contentions safely.
+Q15: A Basis Administrator notices that several users are experiencing performance issues because an outdated program is generating massive amounts of system logs and runtime dumps. Which transaction code should be used to troubleshoot and view these runtime dumps?
+•	Correct Answer: A. ST22
+•	Explanation: Anytime code executes improperly and creates short dumps that lower server capacity, an administrator's first stop is ST22 to diagnose what went wrong with the application logic.
+Q16: Which transaction code provides an overview of all system log messages across the entire SAP system?
+•	Correct Answer: B. SM21
+•	Explanation: SM21 reads the local or system-wide SAP System Logs. It registers internal errors, warnings, lockouts, database problems, and security exceptions generated by the SAP kernel or components.
+Q17: What is the primary purpose of Transaction Code SM51?
+•	Correct Answer: C. To display an overview of all active application servers in the SAP system.
+•	Explanation: In distributed SAP architectures containing multiple instances, SM51 maps out the landscape so administrators can navigate between different active app servers to monitor individual instance workloads.
+Q18: Which transaction code allows a Basis Administrator to monitor active users, view their terminal IDs, and check which transactions they are currently running?
+•	Correct Answer: A. SM04
+•	Explanation: SM04 acts as an active administrative dashboard showing the concurrent connected users, memory usage per session, and real-time transaction activity inside the active instance.
+Part 5: Core Concepts (True / False & Evaluation)
+Q19: True or False: A network problem on the DB will result in greater DB time.
+•	Correct Answer: True
+•	Explanation: Database Time (DB Time) calculates the total elapsed time from when an application server sends an instruction down to the database until it finishes receiving the results back. If network infrastructure between the application server and the database server is slow, congested, or dropping packets, the data transfer delay is counted directly toward the overall DB Time.
+Q20: True or False: System Monitoring is a daily routine activity that allows administrators to detect issues early and major disruptions. Goal is to ONLY check server availability.
+•	Correct Answer: False
+•	Explanation: The first sentence is true, but the second sentence makes the entire statement false. The goal of comprehensive system monitoring is not only to verify if the server is turned on. It involves evaluating system performance metrics, buffer usage, work process distribution, background queues, locks, security errors, and database health to maintain system efficiency.
+Q21: Evaluate OK or NOT OK — SICK Execution
+•	Evaluation Criteria:
+o	OK: If the results screen finishes loading and prints the explicit confirmation message: "no errors reported".
+o	NOT OK: If the program catches any structural configuration conflicts, mismatching kernel versions, or character set differences between the SAP layer and database layer.
+

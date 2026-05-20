@@ -1,0 +1,19 @@
+Module 9: SAP Services & Support Portal:
+
+Question: "Trace tool for SAP Marketplace (ST01) True/False..." → Answer: False
+
+Question: "Registering a developer requires a developer OSS account True/False..." → Answer: False
+
+Question: "Logging into OSS requires an R3 account True/False..." → Answer: False
+
+Question: "Key required for OS/DB Migration based on installation number..." → Answer: Migration Key
+
+Question: "Where one can connect with experts. It is possible to ask a question or answer someone else's question..." → Answer: sap community
+
+Question: "Where can SAP software related to new system installations and upgrades be downloaded..." → Answer: installation_upgrades
+
+Question: "One stop shop for all support needs, access to software, technical support and the documentation..." → Answer: support.sap.com
+
+Question: "Provides information about SAP software releases like release types, maintenance durations, planned availability..." → Answer: product availability matrix
+
+Question: "SAP NW 7.5 + OS/400: Which DBs are supported [2; sort A-Z]..." → Answer: DB2/400, SAP HANA DATABASE

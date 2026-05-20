@@ -1,0 +1,9 @@
+System Info [Component=Release-SP] for Basis
+Answer:
+
+
+Answer
+Go in SAP GUI
+Click System then click Status
+Scroll down to SAP System Data and click the Magnifying glass
+Find the information needed

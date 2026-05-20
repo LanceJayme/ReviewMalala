@@ -1,0 +1,23 @@
+Question 1 (True/False): SAP Solution Manager can use BW systems in another client.
+
+Answer: False
+
+Question 2: Which of the SAP Solution Manager Functions/Processes controls changes in system landscapes in a comprehensive workflow?
+
+Answer: change control management
+
+Question 3: Which of the SAP Solution Manager Functions/Processes contain tools & functions that help support the productive operation of the core business processes across the client's systems?
+
+Answer: business process operations
+
+Question 4: Which is a Stand-alone engine connected to SAP Solution Manager?
+
+Answer: CA APM Introscope Enterprise Manager
+
+Question 5: Which of the following are ALM offerings provided by SAP?
+
+Answer: all are correct (sap solman _sap calm only, sap cloud alm, tricentis)
+
+Question 6: Which of the SAP Solution Manager Functions/Processes monitor the health of the SAP systems technical infrastructure components?
+
+Answer: application operations

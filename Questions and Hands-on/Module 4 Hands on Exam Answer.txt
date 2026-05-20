@@ -1,0 +1,80 @@
+INSTRUCTIONS
+EXER INST
+Please find Configuration Exam below
+Create Job with name ZTEST_<Username> 
+Program name should be RSWAITSEC
+<Username> is your logged on user
+
+
+Answer
+1. Go to Background Job Scheduling
+Log in to SAP.
+
+In the command field, enter:
+
+Code
+SM36
+Press Enter.
+
+2. Enter Job Name
+In the SM36 screen:
+
+Job Name:
+
+Code
+ZTEST_<your SAP username>
+Example: ZTEST_LANCE
+
+Leave Job Class as C (default).
+
+Click Start Condition.
+
+3. Set Start Condition
+In the popup, choose Immediate.
+
+Click Save.
+
+This means the job will run as soon as you finish creating it.
+
+4. Add the Program (Step)
+Back in SM36, click Step.
+
+In the popup:
+
+ABAP Program:
+
+Code
+RSWAITSEC
+Variant: leave blank (unless instructed otherwise).
+
+User: your SAP user should auto‑fill.
+
+Click Save.
+
+5. Save the Job
+You return to the main SM36 screen.
+
+Click Save again.
+
+Your job is now created and scheduled.
+
+6. Verify the Job
+Go to transaction:
+
+Code
+SM37
+Enter your username in the User field.
+
+Set Job Name to:
+
+Code
+ZTEST_<your username>
+Execute.
+
+You should see the job with status:
+
+Scheduled
+
+Then Released
+
+Then Finished after execution

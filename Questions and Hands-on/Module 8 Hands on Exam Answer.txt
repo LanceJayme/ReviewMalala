@@ -1,0 +1,3 @@
+Question : SAP NW 7.5+OS/400: Which DBS are supported [2; sort A-Z]
+
+Answer : DB2/400 and SAP HANA DATABASE

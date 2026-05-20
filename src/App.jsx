@@ -1,9 +1,11 @@
 import { useState, useEffect, useCallback, useRef } from "react";
+import { hardcodedQuestionSets } from "./questionsData";
 
 // ─── IndexedDB helpers ───────────────────────────────────────────────────────
 const DB_NAME = "ReviewerDB";
 const DB_VERSION = 1;
 const STORE_SETS = "questionSets";
+const WRONG_ANSWERS_KEY = "reviewerWrongAnswers";
 
 function openDB() {
   return new Promise((resolve, reject) => {
@@ -254,6 +256,15 @@ const styles = `
     background: var(--surface); border: 1px solid var(--border);
     border-radius: 20px; padding: 32px; margin-bottom: 20px;
   }
+  .question-source {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 6px 10px; border-radius: 999px; margin-bottom: 14px;
+    background: rgba(124,92,252,0.12); border: 1px solid rgba(124,92,252,0.22);
+    color: var(--accent); font-size: 0.72rem; letter-spacing: 0.03em;
+  }
+  .question-meta {
+    display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px;
+  }
   .question-text {
     font-family: 'Syne', sans-serif; font-size: 1.05rem; font-weight: 600;
     line-height: 1.6; margin-bottom: 24px;
@@ -320,6 +331,7 @@ const styles = `
   .review-item { border-radius: 12px; padding: 18px; margin-bottom: 10px; }
   .review-item.pass { background: rgba(92,244,200,0.05); border: 1px solid rgba(92,244,200,0.2); }
   .review-item.fail { background: rgba(252,92,125,0.05); border: 1px solid rgba(252,92,125,0.2); }
+  .review-source { color: var(--accent); font-size: 0.72rem; margin-bottom: 8px; }
   .review-q { font-weight: 500; font-size: 0.85rem; margin-bottom: 6px; }
   .review-ans { font-size: 0.78rem; color: var(--muted); }
   .review-ans span { font-weight: 600; }
@@ -359,6 +371,14 @@ const styles = `
   }
   .badge-purple { background: rgba(124,92,252,0.2); color: var(--accent); }
   .badge-green { background: rgba(92,244,200,0.15); color: var(--accent3); }
+  .badge-warn { background: rgba(252,220,92,0.12); color: var(--warn); }
+  .stack { display: flex; flex-direction: column; gap: 16px; }
+  .inline-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+  .review-answer {
+    margin-top: 16px; padding: 16px 18px; border-radius: 12px;
+    border: 1px solid rgba(124,92,252,0.22); background: rgba(124,92,252,0.08);
+    color: var(--text); line-height: 1.6; white-space: pre-wrap;
+  }
 
   @media (max-width: 600px) {
     .nav { flex-direction: column; gap: 12px; padding: 12px 16px; }
@@ -378,17 +398,148 @@ function useToast() {
   return { toasts, toast };
 }
 
+function getModuleOrder(name = "") {
+  const match = name.match(/Module\s+(\d+)/i);
+  return match ? Number(match[1]) : Number.MAX_SAFE_INTEGER;
+}
+
+function getModuleLabel(name = "") {
+  const match = name.match(/Module\s+(\d+)/i);
+  return match ? `Module ${match[1]}` : name;
+}
+
+function sortSetsByModule(sets) {
+  return [...sets].sort((a, b) => {
+    const moduleDiff = getModuleOrder(a.name) - getModuleOrder(b.name);
+    if (moduleDiff !== 0) return moduleDiff;
+    return a.name.localeCompare(b.name);
+  });
+}
+
+function groupSetsByModule(sets) {
+  const groups = new Map();
+
+  sortSetsByModule(sets).forEach((set) => {
+    const moduleLabel = getModuleLabel(set.name);
+    if (!groups.has(moduleLabel)) {
+      groups.set(moduleLabel, {
+        id: moduleLabel.toLowerCase().replace(/\s+/g, "-"),
+        name: moduleLabel,
+        sets: [],
+        questions: [],
+      });
+    }
+
+    const group = groups.get(moduleLabel);
+    group.sets.push(set);
+    group.questions.push(
+      ...set.questions.map((question) => ({
+        ...question,
+        sourceSetName: set.name,
+      })),
+    );
+  });
+
+  return Array.from(groups.values()).sort((a, b) => getModuleOrder(a.name) - getModuleOrder(b.name));
+}
+
+function getQuestionKey(question) {
+  return [
+    question.sourceSetName || "",
+    question.question || "",
+    question.answer || "",
+    question.type || "",
+  ].join("::");
+}
+
+function loadWrongAnswers() {
+  try {
+    const raw = localStorage.getItem(WRONG_ANSWERS_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveWrongAnswers(questions) {
+  localStorage.setItem(WRONG_ANSWERS_KEY, JSON.stringify(questions));
+}
+
+function buildQuizSession({ set, questions, source }) {
+  const preparedQuestions = [...questions]
+    .map((question) => ({
+      ...question,
+      sourceSetName: question.sourceSetName || source || set.name,
+    }))
+    .sort(() => Math.random() - 0.5);
+
+  return {
+    set,
+    questions: preparedQuestions,
+    idx: 0,
+    answers: {},
+    done: false,
+  };
+}
+
+function buildReviewSession({ set, questions, source }) {
+  return {
+    set,
+    questions: questions.map((question) => ({
+      ...question,
+      sourceSetName: question.sourceSetName || source || set.name,
+    })),
+    idx: 0,
+  };
+}
+
+function formatCategoryLabel(category = "") {
+  return category
+    .split("_")
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
+}
+
+function getCategoryBadgeClass(category = "") {
+  if (category === "enumeration" || category === "hands_on_activity") return "badge badge-warn";
+  if (category === "multiple_choice" || category === "identification" || category === "true_false") return "badge badge-purple";
+  return "badge badge-green";
+}
+
 // ─── Main App ─────────────────────────────────────────────────────────────────
 export default function ReviewerApp() {
   const [tab, setTab] = useState("library");
   const [sets, setSets] = useState([]);
   const [processing, setProcessing] = useState([]);
   const [activeQuiz, setActiveQuiz] = useState(null);
+  const [activeReview, setActiveReview] = useState(null);
+  const [practiceMode, setPracticeMode] = useState(null); // "module" or "all"
+  const [reviewMode, setReviewMode] = useState(null);
+  const [wrongQuestions, setWrongQuestions] = useState([]);
   const { toasts, toast } = useToast();
   const fileRef = useRef();
+  const orderedSets = sortSetsByModule(sets);
+  const moduleGroups = groupSetsByModule(sets);
+  const totalQuestions = orderedSets.reduce((sum, set) => sum + set.questions.length, 0);
 
   useEffect(() => {
-    dbGetAll().then(setSets).catch(() => {});
+    // Load hard-coded questions into IndexedDB on first mount
+    const initializeData = async () => {
+      const existing = await dbGetAll();
+      setWrongQuestions(loadWrongAnswers());
+      if (existing.length === 0) {
+        // First time - load all hard-coded question sets
+        for (const set of hardcodedQuestionSets) {
+          await dbPut(set);
+        }
+        setSets(hardcodedQuestionSets);
+      } else {
+        setSets(existing);
+      }
+    };
+    initializeData().catch(() => {});
   }, []);
 
   const refreshSets = async () => {
@@ -487,9 +638,120 @@ For open-ended use type "open_ended" and omit options. Return ONLY valid JSON.` 
   };
 
   const startQuiz = (set) => {
-    const shuffled = [...set.questions].sort(() => Math.random() - 0.5);
-    setActiveQuiz({ set, questions: shuffled, idx: 0, answers: {}, done: false });
+    setActiveQuiz(buildQuizSession({ set, questions: set.questions }));
     setTab("quiz");
+  };
+
+  const startReview = (set) => {
+    setActiveReview(buildReviewSession({ set, questions: set.questions }));
+    setTab("review-session");
+  };
+
+  const startModuleQuiz = (moduleGroup) => {
+    setActiveQuiz(
+      buildQuizSession({
+        set: {
+          id: moduleGroup.id,
+          name: moduleGroup.name,
+        },
+        questions: moduleGroup.questions,
+        source: moduleGroup.name,
+      }),
+    );
+    setTab("quiz");
+  };
+
+  const startModuleReview = (moduleGroup) => {
+    setActiveReview(
+      buildReviewSession({
+        set: {
+          id: moduleGroup.id,
+          name: moduleGroup.name,
+        },
+        questions: moduleGroup.questions,
+        source: moduleGroup.name,
+      }),
+    );
+    setTab("review-session");
+  };
+
+  const startAllQuestionsQuiz = () => {
+    const allQuestions = orderedSets.flatMap((set) =>
+      set.questions.map((question) => ({
+        ...question,
+        sourceSetName: set.name,
+      })),
+    );
+
+    setActiveQuiz(
+      buildQuizSession({
+        set: {
+          id: "all-modules-practice",
+          name: "All Modules Practice",
+        },
+        questions: allQuestions,
+        source: "All Modules Practice",
+      }),
+    );
+    setTab("quiz");
+  };
+
+  const startAllQuestionsReview = () => {
+    const allQuestions = orderedSets.flatMap((set) =>
+      set.questions.map((question) => ({
+        ...question,
+        sourceSetName: set.name,
+      })),
+    );
+
+    setActiveReview(
+      buildReviewSession({
+        set: {
+          id: "all-modules-review",
+          name: "All Modules Review",
+        },
+        questions: allQuestions,
+        source: "All Modules Review",
+      }),
+    );
+    setTab("review-session");
+  };
+
+  const startWrongAnswersQuiz = () => {
+    setActiveQuiz(
+      buildQuizSession({
+        set: {
+          id: "wrong-answers-practice",
+          name: "Wrong Answers Practice",
+        },
+        questions: wrongQuestions,
+        source: "Wrong Answers Practice",
+      }),
+    );
+    setTab("quiz");
+  };
+
+  const updateWrongAnswers = (result) => {
+    const wrongMap = new Map(loadWrongAnswers().map((question) => [getQuestionKey(question), question]));
+
+    result.questions.forEach((question, index) => {
+      const attempt = result.answers[index];
+      const key = getQuestionKey(question);
+      if (!attempt) return;
+
+      if (attempt.correct) {
+        wrongMap.delete(key);
+      } else {
+        wrongMap.set(key, {
+          ...question,
+          sourceSetName: question.sourceSetName || result.set?.name || "Unknown Module",
+        });
+      }
+    });
+
+    const nextWrongQuestions = Array.from(wrongMap.values());
+    setWrongQuestions(nextWrongQuestions);
+    saveWrongAnswers(nextWrongQuestions);
   };
 
   if (activeQuiz && tab === "quiz") {
@@ -499,17 +761,41 @@ For open-ended use type "open_ended" and omit options. Return ONLY valid JSON.` 
         <div className="app">
           <nav className="nav">
             <div className="nav-logo">re<span>VIEW</span></div>
-            <button className="btn btn-secondary btn-sm" onClick={() => { setActiveQuiz(null); setTab("library"); }}>
-              ← Back to Library
+            <button className="btn btn-secondary btn-sm" onClick={() => { setActiveQuiz(null); setPracticeMode(null); setTab("practice"); }}>
+              ← Back to Practice
             </button>
           </nav>
           <div className="main">
             <QuizView
               quiz={activeQuiz}
               onUpdate={setActiveQuiz}
-              onFinish={(result) => setActiveQuiz({ ...activeQuiz, ...result, done: true })}
+              onFinish={(result) => {
+                const completedQuiz = { ...activeQuiz, ...result, done: true };
+                updateWrongAnswers(completedQuiz);
+                setActiveQuiz(completedQuiz);
+              }}
               toast={toast}
             />
+          </div>
+        </div>
+        <Toasts toasts={toasts} />
+      </>
+    );
+  }
+
+  if (activeReview && tab === "review-session") {
+    return (
+      <>
+        <style>{styles}</style>
+        <div className="app">
+          <nav className="nav">
+            <div className="nav-logo">re<span>VIEW</span></div>
+            <button className="btn btn-secondary btn-sm" onClick={() => { setActiveReview(null); setReviewMode(null); setTab("review"); }}>
+              ← Back to Review
+            </button>
+          </nav>
+          <div className="main">
+            <ReviewView review={activeReview} onUpdate={setActiveReview} />
           </div>
         </div>
         <Toasts toasts={toasts} />
@@ -524,46 +810,182 @@ For open-ended use type "open_ended" and omit options. Return ONLY valid JSON.` 
         <nav className="nav">
           <div className="nav-logo">re<span>VIEW</span></div>
           <div className="nav-tabs">
-            <button className={`nav-tab ${tab === "library" ? "active" : ""}`} onClick={() => setTab("library")}>
+            <button className={`nav-tab ${tab === "library" ? "active" : ""}`} onClick={() => { setTab("library"); setPracticeMode(null); setReviewMode(null); }}>
               Library
             </button>
-            <button className={`nav-tab ${tab === "upload" ? "active" : ""}`} onClick={() => setTab("upload")}>
-              + Upload
+            <button className={`nav-tab ${tab === "practice" ? "active" : ""}`} onClick={() => { setTab("practice"); setReviewMode(null); }}>
+              + Practice
+            </button>
+            <button className={`nav-tab ${tab === "review" ? "active" : ""}`} onClick={() => { setTab("review"); setPracticeMode(null); }}>
+              Review
             </button>
           </div>
         </nav>
 
         <div className="main">
-          {tab === "upload" && (
+          {tab === "practice" && !practiceMode && (
             <>
-              <div className="section-title">Upload Materials</div>
-              <div
-                className="upload-zone"
-                onClick={() => fileRef.current.click()}
-                onDragOver={e => { e.preventDefault(); e.currentTarget.classList.add("drag"); }}
-                onDragLeave={e => e.currentTarget.classList.remove("drag")}
-                onDrop={(e) => { e.currentTarget.classList.remove("drag"); handleDrop(e); }}
-              >
-                <div className="upload-icon">📎</div>
-                <div className="upload-title">Drop files or click to upload</div>
-                <div className="upload-sub">AI will automatically extract questions and create a practice test</div>
-                <div className="upload-types">
-                  {["PDF", "DOCX", "PNG", "JPG", "TXT"].map(t => (
-                    <span key={t} className="type-badge">{t}</span>
-                  ))}
+              <div className="section-title">Practice Options</div>
+              <div style={{ display: "flex", gap: 16, marginBottom: 24, flexWrap: "wrap" }}>
+                <div style={{ flex: 1, minWidth: 250 }}>
+                  <div className="card">
+                    <div style={{ padding: 24 }}>
+                      <div className="card-title">📖 By Module</div>
+                      <div className="card-meta" style={{ marginTop: 8, marginBottom: 16 }}>
+                        Practice one module at a time from {moduleGroups.length} combined modules
+                      </div>
+                      <button
+                        className="btn btn-primary"
+                        onClick={() => setPracticeMode("module")}
+                        style={{ width: "100%" }}
+                        disabled={moduleGroups.length === 0}
+                      >
+                        Start
+                      </button>
+                    </div>
+                  </div>
                 </div>
-                <input
-                  ref={fileRef} type="file" style={{ display: "none" }} multiple
-                  accept=".pdf,.docx,.png,.jpg,.jpeg,.txt"
-                  onChange={e => handleFiles(e.target.files)}
-                />
+                <div style={{ flex: 1, minWidth: 250 }}>
+                  <div className="card">
+                    <div style={{ padding: 24 }}>
+                      <div className="card-title">🎯 All Questions</div>
+                      <div className="card-meta" style={{ marginTop: 8, marginBottom: 16 }}>
+                        Practice the full reviewer with all {totalQuestions} questions combined
+                      </div>
+                      <button
+                        className="btn btn-success"
+                        onClick={startAllQuestionsQuiz}
+                        style={{ width: "100%" }}
+                        disabled={totalQuestions === 0}
+                      >
+                        Start
+                      </button>
+                    </div>
+                  </div>
+                </div>
+                <div style={{ flex: 1, minWidth: 250 }}>
+                  <div className="card">
+                    <div style={{ padding: 24 }}>
+                      <div className="card-title">🧠 Wrong Answers</div>
+                      <div className="card-meta" style={{ marginTop: 8, marginBottom: 16 }}>
+                        Retry only the {wrongQuestions.length} questions you previously missed
+                      </div>
+                      <button
+                        className="btn btn-secondary"
+                        onClick={startWrongAnswersQuiz}
+                        style={{ width: "100%" }}
+                        disabled={wrongQuestions.length === 0}
+                      >
+                        Start
+                      </button>
+                    </div>
+                  </div>
+                </div>
               </div>
+            </>
+          )}
 
-              {processing.map(p => (
-                <div key={p.id} className="processing">
-                  <div className="spinner" />
-                  <div className="processing-name">{p.name}</div>
-                  <div className="processing-status">{p.status}</div>
+          {tab === "practice" && practiceMode === "module" && (
+            <>
+              <div className="section-title">Select a Module</div>
+              <button className="btn btn-secondary btn-sm" onClick={() => setPracticeMode(null)} style={{ marginBottom: 16 }}>
+                ← Back
+              </button>
+              {moduleGroups.map(moduleGroup => (
+                <div key={moduleGroup.id} className="card">
+                  <div className="card-header">
+                    <div>
+                      <div className="card-title">{moduleGroup.name}</div>
+                      <div className="card-meta">
+                        {moduleGroup.questions.length} questions from {moduleGroup.sets.length} source{moduleGroup.sets.length > 1 ? "s" : ""}
+                      </div>
+                      <div style={{ marginTop: 8, display: "flex", gap: 6, flexWrap: "wrap" }}>
+                        {moduleGroup.sets.map((set) => (
+                          <span key={set.id} className="badge badge-purple">{set.name}</span>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="card-actions">
+                      <button className="btn btn-primary btn-sm" onClick={() => startModuleQuiz(moduleGroup)}>
+                        ▶ Practice
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </>
+          )}
+
+          {tab === "review" && !reviewMode && (
+            <>
+              <div className="section-title">Review Options</div>
+              <div style={{ display: "flex", gap: 16, marginBottom: 24, flexWrap: "wrap" }}>
+                <div style={{ flex: 1, minWidth: 250 }}>
+                  <div className="card">
+                    <div style={{ padding: 24 }}>
+                      <div className="card-title">📘 Review by Module</div>
+                      <div className="card-meta" style={{ marginTop: 8, marginBottom: 16 }}>
+                        Browse one combined module at a time with instant answer reveal
+                      </div>
+                      <button
+                        className="btn btn-primary"
+                        onClick={() => setReviewMode("module")}
+                        style={{ width: "100%" }}
+                        disabled={moduleGroups.length === 0}
+                      >
+                        Start
+                      </button>
+                    </div>
+                  </div>
+                </div>
+                <div style={{ flex: 1, minWidth: 250 }}>
+                  <div className="card">
+                    <div style={{ padding: 24 }}>
+                      <div className="card-title">📚 Review All Questions</div>
+                      <div className="card-meta" style={{ marginTop: 8, marginBottom: 16 }}>
+                        Browse the complete question bank without scoring
+                      </div>
+                      <button
+                        className="btn btn-success"
+                        onClick={startAllQuestionsReview}
+                        style={{ width: "100%" }}
+                        disabled={totalQuestions === 0}
+                      >
+                        Start
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
+
+          {tab === "review" && reviewMode === "module" && (
+            <>
+              <div className="section-title">Select a Module to Review</div>
+              <button className="btn btn-secondary btn-sm" onClick={() => setReviewMode(null)} style={{ marginBottom: 16 }}>
+                ← Back
+              </button>
+              {moduleGroups.map(moduleGroup => (
+                <div key={moduleGroup.id} className="card">
+                  <div className="card-header">
+                    <div>
+                      <div className="card-title">{moduleGroup.name}</div>
+                      <div className="card-meta">
+                        {moduleGroup.questions.length} questions from {moduleGroup.sets.length} source{moduleGroup.sets.length > 1 ? "s" : ""}
+                      </div>
+                      <div style={{ marginTop: 8, display: "flex", gap: 6, flexWrap: "wrap" }}>
+                        {moduleGroup.sets.map((set) => (
+                          <span key={set.id} className="badge badge-purple">{set.name}</span>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="card-actions">
+                      <button className="btn btn-secondary btn-sm" onClick={() => startModuleReview(moduleGroup)}>
+                        Review
+                      </button>
+                    </div>
+                  </div>
                 </div>
               ))}
             </>
@@ -571,33 +993,24 @@ For open-ended use type "open_ended" and omit options. Return ONLY valid JSON.` 
 
           {tab === "library" && (
             <>
-              <div className="section-title">Question Sets ({sets.length})</div>
+              <div className="section-title">Question Sets ({orderedSets.length})</div>
 
-              {sets.length === 0 && processing.length === 0 && (
+              {orderedSets.length === 0 && processing.length === 0 && (
                 <div className="empty">
                   <div className="empty-icon">📚</div>
-                  <div className="empty-text">No question sets yet.<br />Go to Upload to add study materials.</div>
+                  <div className="empty-text">Loading question sets...</div>
                 </div>
               )}
 
-              {processing.map(p => (
-                <div key={p.id} className="processing">
-                  <div className="spinner" />
-                  <div className="processing-name">{p.name}</div>
-                  <div className="processing-status">{p.status}</div>
-                </div>
-              ))}
-
-              {sets.map(set => (
+              {orderedSets.map(set => (
                 <div key={set.id} className="card">
                   <div className="card-header">
                     <div>
                       <div className="card-title">{set.name}</div>
                       <div className="card-meta">
-                        {set.questions.length} questions · {set.fileType?.toUpperCase()} ·{" "}
-                        {new Date(set.createdAt).toLocaleDateString()}
+                        {set.questions.length} questions · {set.fileType?.toUpperCase()}
                       </div>
-                      <div style={{ marginTop: 8, display: "flex", gap: 6 }}>
+                      <div style={{ marginTop: 8, display: "flex", gap: 6, flexWrap: "wrap" }}>
                         <span className="badge badge-purple">
                           {set.questions.filter(q => q.type === "multiple_choice").length} MCQ
                         </span>
@@ -606,14 +1019,19 @@ For open-ended use type "open_ended" and omit options. Return ONLY valid JSON.` 
                             {set.questions.filter(q => q.type === "open_ended").length} Open
                           </span>
                         )}
+                        {[...new Set(set.questions.map((q) => q.category))].map((category) => (
+                          <span key={category} className={getCategoryBadgeClass(category)}>
+                            {formatCategoryLabel(category)}
+                          </span>
+                        ))}
                       </div>
                     </div>
                     <div className="card-actions">
+                      <button className="btn btn-secondary btn-sm" onClick={() => startReview(set)}>
+                        Review
+                      </button>
                       <button className="btn btn-primary btn-sm" onClick={() => startQuiz(set)}>
                         ▶ Practice
-                      </button>
-                      <button className="btn btn-danger btn-sm" onClick={() => deleteSet(set.id)}>
-                        ✕
                       </button>
                     </div>
                   </div>
@@ -640,6 +1058,7 @@ function QuizView({ quiz, onUpdate, onFinish, toast }) {
   const q = questions[idx];
   const total = questions.length;
   const isMCQ = q?.type === "multiple_choice" || (q?.options && q?.options.length > 0);
+  const questionSource = q?.sourceSetName && q.sourceSetName !== quiz.set.name ? q.sourceSetName : null;
 
   const handleSelect = (opt) => {
     if (revealed) return;
@@ -674,7 +1093,7 @@ function QuizView({ quiz, onUpdate, onFinish, toast }) {
 
   if (showResults || quiz.done) {
     return <ResultsView quiz={quiz} onRetry={() => {
-      onUpdate({ ...quiz, idx: 0, answers: {}, done: false });
+      onUpdate(buildQuizSession({ set: quiz.set, questions: quiz.questions }));
       setSelected(null); setRevealed(false); setOpenText("");
       setAnswers({}); setShowResults(false);
     }} />;
@@ -693,6 +1112,12 @@ function QuizView({ quiz, onUpdate, onFinish, toast }) {
       </div>
 
       <div className="question-card">
+        <div className="question-meta">
+          <span className={getCategoryBadgeClass(q.category)}>{formatCategoryLabel(q.category)}</span>
+          {questionSource && (
+            <div className="question-source">From {questionSource}</div>
+          )}
+        </div>
         <div className="question-text">{q.question}</div>
 
         {isMCQ ? (
@@ -773,6 +1198,76 @@ function QuizView({ quiz, onUpdate, onFinish, toast }) {
   );
 }
 
+function ReviewView({ review, onUpdate }) {
+  const { questions, idx } = review;
+  const q = questions[idx];
+  const total = questions.length;
+  const [revealed, setRevealed] = useState(false);
+  const questionSource = q?.sourceSetName && q.sourceSetName !== review.set.name ? q.sourceSetName : null;
+  const isMCQ = q?.type === "multiple_choice" || (q?.options && q?.options.length > 0);
+  const correctOption = isMCQ ? q.options?.find((opt) => opt.startsWith(q.answer) || opt === q.answer) : null;
+
+  useEffect(() => {
+    setRevealed(false);
+  }, [idx]);
+
+  return (
+    <>
+      <div className="quiz-header">
+        <div className="quiz-title">{review.set.name}</div>
+        <div className="question-counter">Review Item {idx + 1} of {total}</div>
+        <div className="quiz-progress-bar">
+          <div className="quiz-progress-fill" style={{ width: `${((idx + 1) / total) * 100}%` }} />
+        </div>
+      </div>
+
+      <div className="question-card">
+        <div className="question-meta">
+          <span className={getCategoryBadgeClass(q.category)}>{formatCategoryLabel(q.category)}</span>
+          {questionSource && (
+            <div className="question-source">From {questionSource}</div>
+          )}
+        </div>
+        <div className="question-text">{q.question}</div>
+
+        {isMCQ && (
+          <div className="options">
+            {q.options.map((opt, i) => {
+              let cls = "option disabled";
+              if (revealed && opt === correctOption) cls += " correct";
+              return (
+                <div key={i} className={cls}>
+                  <span className="option-letter">{opt.charAt(0)}</span>
+                  <span>{opt.slice(2).trim()}</span>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {revealed && q.answer && (
+          <div className="review-answer">
+            <strong>Answer:</strong> {q.answer}
+            {q.explanation ? `\n\nExplanation: ${q.explanation}` : ""}
+          </div>
+        )}
+      </div>
+
+      <div className="inline-actions">
+        <button className="btn btn-secondary" onClick={() => onUpdate({ ...review, idx: Math.max(idx - 1, 0) })} disabled={idx === 0}>
+          ← Previous
+        </button>
+        <button className="btn btn-primary" onClick={() => setRevealed((value) => !value)}>
+          {revealed ? "Hide Answer" : "Reveal Answer"}
+        </button>
+        <button className="btn btn-success" onClick={() => onUpdate({ ...review, idx: Math.min(idx + 1, total - 1) })} disabled={idx === total - 1}>
+          Next →
+        </button>
+      </div>
+    </>
+  );
+}
+
 // ─── Results View ─────────────────────────────────────────────────────────────
 function ResultsView({ quiz, onRetry }) {
   const { score, total, answers, questions } = quiz;
@@ -812,6 +1307,12 @@ function ResultsView({ quiz, onRetry }) {
         const pass = a?.correct;
         return (
           <div key={i} className={`review-item ${pass ? "pass" : "fail"}`}>
+            {q.sourceSetName && q.sourceSetName !== quiz.set.name && (
+              <div className="review-source">{q.sourceSetName}</div>
+            )}
+            <div style={{ marginBottom: 8 }}>
+              <span className={getCategoryBadgeClass(q.category)}>{formatCategoryLabel(q.category)}</span>
+            </div>
             <div className="review-q">{i + 1}. {q.question}</div>
             <div className="review-ans">
               {a?.skipped ? (

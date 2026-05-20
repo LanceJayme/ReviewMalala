@@ -1,0 +1,11 @@
+INSTRUCTIONS EXER INST
+Please find Configuration Exam below
+Create a new Customizing transport.
+Maintain Description as [EXAM] Customizing Transport and release. Use ALPS TRAIN Project
+
+Answer
+SE09
+Create
+Check (Customizing Request)
+Fill Short Description and Project
+Save

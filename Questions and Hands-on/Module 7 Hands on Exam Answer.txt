@@ -1,0 +1,12 @@
+INSTRUCTIONS
+EXER INST
+Please find Configuration Exam below
+Create a user with ID Z(Username)
+
+
+Answer
+SU01
+Input User Z(username)
+Create User
+deactivate password
+Save
